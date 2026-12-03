@@ -7,7 +7,22 @@ import streamlit as st
 import streamlit.components.v1 as components
 
 clock_html = """
-<div id="clock" style="font-family: sans-serif; font-size: 32px; font-weight: bold;"></div>
+<style>
+  #clock {
+    font-family: "Source Sans Pro", sans-serif;
+    font-size: 32px;
+    font-weight: bold;
+    color: #31333F; /* Dark gray for light mode */
+  }
+  @media (prefers-color-scheme: dark) {
+    #clock {
+      color: #FAFAFA; /* Off-white for dark mode */
+    }
+  }
+</style>
+
+<div id="clock"></div>
+
 <script>
 function updateClock() {
     const now = new Date();
