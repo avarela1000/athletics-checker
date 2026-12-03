@@ -1,31 +1,111 @@
-import streamlit as st
-
-st.title("Gym Dashboard")
-st.write("Welcome to then Devries Gym Management System!")
 
 import streamlit as st
+import pandas as pd
 import streamlit.components.v1 as components
+from styles import load_css
 
-clock_html = """
-<div style="font-family: 'Source Sans Pro', sans-serif; color: #FAFAFA;">
-    <div id="time" style="font-size: 32px; font-weight: bold; line-height: 1.2;"></div>
-    <div id="date" style="font-size: 16px; opacity: 0.8;"></div>
-</div>
+# Load styling
+st.markdown(load_css(), unsafe_allow_html=True)
 
-<script>
-function updateClock() {
-    const now = new Date();
-    
-    const timeOptions = { hour: 'numeric', minute: '2-digit', second: '2-digit', hour12: true };
-    document.getElementById('time').innerText = now.toLocaleTimeString('en-US', timeOptions);
-    
-    const dateOptions = { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' };
-    document.getElementById('date').innerText = now.toLocaleDateString('en-US', dateOptions);
-}
+# Header
+header_col, clock_col = st.columns([3, 1])
 
-setInterval(updateClock, 1000);
-updateClock();
-</script>
-"""
+with header_col:
+    st.title("Gym Dashboard")
+    st.caption("Welcome to the DeVries Gym Management System")
 
-components.html(clock_html, height=75)
+with clock_col:
+    clock_html = """
+    <div style="font-family: sans-serif; color: #E8EDE9;">
+        <div id="time" style="font-size: 28px; font-weight: bold;"></div>
+        <div id="date" style="font-size: 13px; opacity: 0.8;"></div>
+    </div>
+
+    <script>
+    function updateClock() {
+        const now = new Date();
+
+        document.getElementById('time').innerText =
+            now.toLocaleTimeString('en-US', {
+                hour: 'numeric',
+                minute: '2-digit',
+                second: '2-digit'
+            });
+
+        document.getElementById('date').innerText =
+            now.toLocaleDateString('en-US', {
+                weekday: 'long',
+                month: 'long',
+                day: 'numeric'
+            });
+    }
+
+    setInterval(updateClock, 1000);
+    updateClock();
+    </script>
+    """
+
+    components.html(clock_html, height=65)
+
+st.divider()
+
+# Dashboard statistics
+st.subheader("Gym Overview")
+
+col1, col2, col3, col4 = st.columns(4)
+
+col1.metric("Currently Inside", 18)
+col2.metric("Today's Visits", 46)
+col3.metric("Waivers Complete", 186)
+col4.metric("Missing Waivers", 14)
+
+st.divider()
+
+# Current attendance
+st.subheader("Currently in the Gym")
+
+students = pd.DataFrame({
+    "Student": [
+        "Alex Smith",
+        "Jordan Lee",
+        "Sam Brown",
+        "Taylor Wilson"
+    ],
+    "Student ID": [
+        "001234",
+        "001235",
+        "001236",
+        "001237"
+    ],
+    "Check-In Time": [
+        "2:15 PM",
+        "2:24 PM",
+        "2:31 PM",
+        "2:45 PM"
+    ],
+    "Status": [
+        "Inside",
+        "Inside",
+        "Inside",
+        "Inside"
+    ]
+})
+
+st.dataframe(
+    students,
+    use_container_width=True,
+    hide_index=True
+)
+
+st.divider()
+
+# Waiver alerts
+st.subheader("Attention Needed")
+
+alert_col1, alert_col2 = st.columns(2)
+
+with alert_col1:
+    st.warning("14 students are missing waivers.")
+
+with alert_col2:
+    st.info("Visit Waiver Management to review outstanding waivers.")

@@ -16,7 +16,7 @@ dashboard = st.Page(
 
 check_in = st.Page(
     "app_pages/check_in.py",
-    title="Check In",
+    title="Check In / Out",
     icon=":material/qr_code_scanner:"
 )
 
