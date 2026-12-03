@@ -3,13 +3,19 @@ import streamlit as st
 st.title("Gym Dashboard")
 st.write("Welcome to the gym management system!")
 
-import time
-from datetime import datetime
 import streamlit as st
+import streamlit.components.v1 as components
 
-clock_placeholder = st.empty()
+clock_html = """
+<div id="clock" style="font-family: sans-serif; font-size: 32px; font-weight: bold;"></div>
+<script>
+function updateClock() {
+    const now = new Date();
+    document.getElementById('clock').innerText = now.toLocaleTimeString();
+}
+setInterval(updateClock, 1000);
+updateClock();
+</script>
+"""
 
-while True:
-    now = datetime.now().strftime("%I:%M:%S %p")
-    clock_placeholder.metric("Current Time", now)
-    time.sleep(1)
+components.html(clock_html, height=50)
