@@ -10,19 +10,22 @@ st.markdown(load_css(), unsafe_allow_html=True)
 st.title("Check In / Out")
 st.caption("DeVries Gym Management System")
 
-# Sample student data
-students = {
-    "001234": {
-        "name": "Alex Smith",
-        "waiver": True,
-        "inside": False
-    },
-    "001235": {
-        "name": "Jordan Lee",
-        "waiver": False,
-        "inside": False
+# Shared student data
+if "students" not in st.session_state:
+    st.session_state.students = {
+        "001234": {
+            "name": "Alex Smith",
+            "waiver": True,
+            "inside": False
+        },
+        "001235": {
+            "name": "Jordan Lee",
+            "waiver": False,
+            "inside": False
+        }
     }
-}
+
+students = st.session_state.students
 
 if "visitors" not in st.session_state:
     st.session_state.visitors = []

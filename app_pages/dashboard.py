@@ -11,7 +11,7 @@ st.markdown(load_css(), unsafe_allow_html=True)
 header_col, clock_col = st.columns([3, 1])
 
 with header_col:
-    st.title("Gym Dashboard")
+    st.title("WWC Gym Dashboard")
     st.caption("Welcome to the DeVries Gym Management System")
 
 with clock_col:
@@ -50,13 +50,13 @@ with clock_col:
 st.divider()
 
 # Dashboard statistics
-st.subheader("Gym Overview")
+st.subheader("Overview")
 
 col1, col2, col3, col4 = st.columns(4)
 
-col1.metric("Currently Inside", 18)
+col1.metric("Currently Checked In", 18)
 col2.metric("Today's Visits", 46)
-col3.metric("Waivers Complete", 186)
+col3.metric("Completed Waivers", 186)
 col4.metric("Missing Waivers", 14)
 
 st.divider()
