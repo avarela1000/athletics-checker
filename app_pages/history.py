@@ -1,66 +1,27 @@
-
 import streamlit as st
-import pandas as pd
-from datetime import datetime, timedelta
 from styles import load_css
+from database import init_db, get_attendance_counts, get_attendance_history
 
 st.markdown(load_css(), unsafe_allow_html=True)
+
+# Make sure the tables exist and the sample records are loaded
+init_db()
 
 st.title("Attendance History")
 st.caption("DeVries Gym Management System")
 
 st.divider()
 
-# Sample attendance records
-if "attendance" not in st.session_state:
-    st.session_state.attendance = [
-        {
-            "Name": "Alex Smith",
-            "Type": "Student",
-            "Action": "Check In",
-            "ID": "001234",
-            "Time": datetime.now() - timedelta(minutes=15)
-        },
-        {
-            "Name": "Jordan Lee",
-            "Type": "Student",
-            "Action": "Check Out",
-            "ID": "001235",
-            "Time": datetime.now() - timedelta(minutes=35)
-        },
-        {
-            "Name": "Chris Johnson",
-            "Type": "Guest",
-            "Action": "Check In",
-            "ID": "Guest 1",
-            "Time": datetime.now() - timedelta(minutes=50)
-        }
-    ]
-
-# Page overview
+# Page overview (SELECT COUNT / SUM)
 st.subheader("Attendance Overview")
 
-total_records = len(st.session_state.attendance)
+total_records, check_ins, check_outs = get_attendance_counts()
 
 col1, col2, col3 = st.columns(3)
 
 col1.metric("Total Records", total_records)
-
-col2.metric(
-    "Check Ins",
-    sum(
-        record["Action"] == "Check In"
-        for record in st.session_state.attendance
-    )
-)
-
-col3.metric(
-    "Check Outs",
-    sum(
-        record["Action"] == "Check Out"
-        for record in st.session_state.attendance
-    )
-)
+col2.metric("Check Ins", check_ins)
+col3.metric("Check Outs", check_outs)
 
 st.divider()
 
@@ -81,26 +42,10 @@ with col2:
         ["All", "Check In", "Check Out"]
     )
 
-# Convert records into a dataframe
-history = pd.DataFrame(st.session_state.attendance)
+if total_records > 0:
 
-if not history.empty:
-
-    if selected_type != "All":
-        history = history[history["Type"] == selected_type]
-
-    if selected_action != "All":
-        history = history[history["Action"] == selected_action]
-
-    # Format timestamps
-    history["Time"] = pd.to_datetime(
-        history["Time"]
-    ).dt.strftime("%b %d, %Y - %I:%M %p")
-
-    history = history.sort_values(
-        "Time",
-        ascending=False
-    )
+    # SELECT ... WHERE visitor_type = ? AND action = ? ORDER BY time DESC
+    history = get_attendance_history(selected_type, selected_action)
 
     st.divider()
     st.subheader("Attendance Records")

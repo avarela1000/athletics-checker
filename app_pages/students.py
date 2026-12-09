@@ -1,27 +1,13 @@
 
 import streamlit as st
-import pandas as pd
 from styles import load_css
+from database import init_db, get_overview, get_students_table, add_student
 
 # Load website styling
 st.markdown(load_css(), unsafe_allow_html=True)
 
-# Initialize shared student information
-if "students" not in st.session_state:
-    st.session_state.students = {
-        "001234": {
-            "name": "Alex Smith",
-            "waiver": True,
-            "inside": False
-        },
-        "001235": {
-            "name": "Jordan Lee",
-            "waiver": False,
-            "inside": False
-        }
-    }
-
-students = st.session_state.students
+# Make sure the table exists and the starting students are loaded
+init_db()
 
 # Page heading
 st.title("Student Roster")
@@ -29,16 +15,8 @@ st.caption("DeVries Gym Management System")
 
 st.divider()
 
-# Calculate student information
-total_students = len(students)
-
-inside = sum(
-    student["inside"] for student in students.values()
-)
-
-missing = sum(
-    not student["waiver"] for student in students.values()
-)
+# Calculate student information (SELECT COUNT / SUM)
+total_students, inside, missing = get_overview()
 
 # Overview cards
 st.subheader("Student Overview")
@@ -83,16 +61,11 @@ with st.form("add_student_form"):
         if not student_name or not student_id:
             st.error("Please enter both a name and ID.")
 
-        elif student_id in students:
+        # INSERT into the database
+        elif not add_student(student_id, student_name, waiver_signed):
             st.error("This student ID already exists.")
 
         else:
-            students[student_id] = {
-                "name": student_name,
-                "waiver": waiver_signed,
-                "inside": False
-            }
-
             st.success(
                 f"{student_name} has been added!"
             )
@@ -109,36 +82,10 @@ search = st.text_input(
     placeholder="Search by name or ID"
 )
 
-# Build student table
-records = []
+if total_students > 0:
 
-for student_id, student in students.items():
-
-    records.append({
-        "Student Name": student["name"],
-        "Student ID": student_id,
-        "Waiver Status": (
-            "Signed" if student["waiver"] else "Missing"
-        ),
-        "Attendance": (
-            "Inside" if student["inside"] else "Checked Out"
-        )
-    })
-
-df = pd.DataFrame(records)
-
-
-# Search students
-if not df.empty:
-
-    filtered_df = df[
-        df["Student Name"].str.contains(
-            search, case=False, na=False
-        ) |
-        df["Student ID"].str.contains(
-            search, case=False, na=False
-        )
-    ]
+    # SELECT ... WHERE name LIKE ? OR student_id LIKE ?
+    filtered_df = get_students_table(search)
 
     # Style student table
     styled_df = filtered_df.style.set_properties(
