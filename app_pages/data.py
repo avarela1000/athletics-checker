@@ -12,24 +12,23 @@ st.caption("DeVries Gym Management System")
 
 st.divider()
 
-# Row counts: raw (messy) vs. cleaned
-st.subheader("Raw Data vs. Cleaned Data")
+# How the one raw sheet became three tables
+st.subheader("From One Sign-In Sheet to Three Tables")
 
 counts = get_row_counts()
 
-col1, col2, col3 = st.columns(3)
+col1, col2, col3, col4 = st.columns(4)
 
-col1.metric("Students", counts["students"],
-            f"{counts['students'] - counts['raw_students']} from raw")
-col2.metric("Waivers", counts["waivers"],
-            f"{counts['waivers'] - counts['raw_waivers']} from raw")
-col3.metric("Visits", counts["visits"],
-            f"{counts['visits'] - counts['raw_visits']} from raw")
+col1.metric("Raw Sign-Ins", counts["raw_checkins"])
+col2.metric("People", counts["people"])
+col3.metric("Waivers", counts["waivers"])
+col4.metric("Visits", counts["visits"])
 
 st.caption(
-    "Raw tables are the CSV files exactly as loaded. The cleaning "
-    "migrations remove duplicates, blank rows and unknown IDs, so the "
-    "cleaned tables have fewer rows. New check-ins add to visits."
+    "raw_checkins is the sign-in sheet exactly as loaded. The migrations "
+    "split it into people (one row per person), waivers (one row per "
+    "signed waiver) and visits (one row per check-in). New check-ins on "
+    "the website add to visits."
 )
 
 st.divider()
@@ -38,12 +37,10 @@ st.divider()
 st.subheader("Browse a Table")
 
 labels = {
-    "students": "students (cleaned)",
+    "people": "people (cleaned)",
     "waivers": "waivers (cleaned)",
     "visits": "visits (cleaned)",
-    "raw_students": "raw_students (messy, from raw/students.csv)",
-    "raw_waivers": "raw_waivers (messy, from raw/waivers.csv)",
-    "raw_visits": "raw_visits (messy, from raw/visits.csv)",
+    "raw_checkins": "raw_checkins (the original sign-in sheet)",
 }
 
 table = st.selectbox(

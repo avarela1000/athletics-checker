@@ -22,23 +22,23 @@ col2.metric("Missing Waivers", missing)
 
 st.divider()
 
-# Anti join: students with no waiver row
-st.subheader("Students Missing a Waiver")
+# Anti join: people with no waiver row
+st.subheader("Missing a Waiver")
 
 missing_df = get_missing_waivers()
 
 if missing_df.empty:
-    st.success("Every student has signed their waiver.")
+    st.success("Everyone has signed their waiver.")
 
 else:
     st.dataframe(missing_df, width="stretch", hide_index=True)
 
     choice = st.selectbox(
         "Mark a waiver as signed",
-        missing_df["Student ID"],
-        format_func=lambda sid: (
-            missing_df.loc[missing_df["Student ID"] == sid, "Student Name"].iloc[0]
-            + f" ({sid})"
+        missing_df["ID Number"],
+        format_func=lambda pid: (
+            missing_df.loc[missing_df["ID Number"] == pid, "Name"].iloc[0]
+            + f" ({pid})"
         )
     )
 
@@ -47,7 +47,7 @@ else:
             st.success("Waiver saved.")
             st.rerun()
         else:
-            st.error("That student already has a waiver.")
+            st.error("That person already has a waiver.")
 
 st.divider()
 
@@ -55,11 +55,11 @@ st.divider()
 st.subheader("All Waivers")
 
 search = st.text_input(
-    "Search Students",
+    "Search",
     placeholder="Search by name or ID"
 )
 
 waivers = get_waiver_list(search)
 
 st.dataframe(waivers, width="stretch", hide_index=True)
-st.caption(f"Showing {len(waivers)} students")
+st.caption(f"Showing {len(waivers)} people")

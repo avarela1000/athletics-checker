@@ -1,7 +1,7 @@
 import streamlit as st
 from styles import load_css
 from database import (
-    init_db, get_overview, get_students_table, add_student, normalize_id
+    init_db, get_overview, get_people_table, add_person, normalize_id, ROLES
 )
 
 # Load website styling
@@ -11,89 +11,97 @@ st.markdown(load_css(), unsafe_allow_html=True)
 init_db()
 
 # Page heading
-st.title("Student Roster")
+st.title("Gym Roster")
 st.caption("DeVries Gym Management System")
 
 st.divider()
 
-# Overview cards (student_summary view)
-total_students, inside, missing = get_overview()
+# Overview cards (person_summary view)
+total_people, inside, missing = get_overview()
 
-st.subheader("Student Overview")
+st.subheader("Roster Overview")
 
 col1, col2, col3 = st.columns(3)
 
-col1.metric("Total Students", total_students)
+col1.metric("Total People", total_people)
 col2.metric("Currently Inside", inside)
 col3.metric("Missing Waivers", missing)
 
 st.divider()
 
-# Add new student
-st.subheader("Add New Student")
+# Add new person
+st.subheader("Add New Person")
 
-with st.form("add_student_form"):
+with st.form("add_person_form"):
 
-    student_name = st.text_input(
-        "Student Full Name",
-        placeholder="Enter student's name"
+    person_name = st.text_input(
+        "Full Name",
+        placeholder="Enter their full name"
     )
 
-    student_id = st.text_input(
-        "Student ID Number",
-        placeholder="Enter student ID (up to 6 digits)"
+    person_id = st.text_input(
+        "ID Number",
+        placeholder="Enter their ID number"
     )
 
-    class_year = st.selectbox(
-        "Class Year",
-        ["Not sure", 2027, 2028, 2029, 2030]
+    role = st.selectbox(
+        "Role",
+        ROLES
     )
 
     waiver_signed = st.checkbox(
-        "Student has signed their waiver"
+        "They have signed their waiver"
     )
 
     submitted = st.form_submit_button(
-        "Add Student",
+        "Add Person",
         width="stretch"
     )
 
     if submitted:
 
-        student_name = " ".join(student_name.split())
-        clean_id = normalize_id(student_id)
-        year = None if class_year == "Not sure" else class_year
+        person_name = " ".join(person_name.split())
+        clean_id = normalize_id(person_id)
 
-        if not student_name or not student_id.strip():
+        if not person_name or not person_id.strip():
             st.error("Please enter both a name and ID.")
 
         elif clean_id is None:
-            st.error("Student ID must be numbers only, up to 6 digits.")
+            st.error("ID number must be numbers only.")
 
-        # INSERT INTO students (and waivers, if checked)
-        elif not add_student(clean_id, student_name, waiver_signed, year):
-            st.error(f"Student ID {clean_id} already exists.")
+        # INSERT INTO people (and waivers, if checked)
+        elif not add_person(clean_id, person_name, role, waiver_signed):
+            st.error(f"ID {clean_id} already exists.")
 
         else:
-            st.success(f"{student_name} has been added!")
+            st.success(f"{person_name} has been added!")
             st.rerun()
 
 st.divider()
 
-# Student directory
-st.subheader("Registered Students")
+# Directory
+st.subheader("Registered People")
 
-search = st.text_input(
-    "Search Students",
-    placeholder="Search by name or ID"
-)
+search_col, role_col = st.columns([3, 1])
 
-if total_students > 0:
+with search_col:
+    search = st.text_input(
+        "Search",
+        placeholder="Search by name or ID"
+    )
 
-    # SELECT ... FROM student_summary WHERE name LIKE ? OR student_id LIKE ?
-    filtered_df = get_students_table(search)
+with role_col:
+    role_filter = st.selectbox(
+        "Role Filter",
+        ["All"] + ROLES
+    )
 
-    # Style student table
+if total_people > 0:
+
+    # SELECT ... FROM person_summary WHERE (name LIKE ? OR person_id LIKE ?) AND role = ?
+    filtered_df = get_people_table(search, role_filter)
+
+    # Style table
     styled_df = filtered_df.style.set_properties(
         **{
             "background-color": "#25332F",
@@ -118,8 +126,8 @@ if total_students > 0:
     )
 
     st.caption(
-        f"Showing {len(filtered_df)} of {total_students} students"
+        f"Showing {len(filtered_df)} of {total_people} people"
     )
 
 else:
-    st.info("No students have been registered yet.")
+    st.info("No one has been registered yet.")

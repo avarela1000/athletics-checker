@@ -1,38 +1,29 @@
--- Why: cleans raw_visits in SQL (restores leading zeros, fixes the 'T'
--- in timestamps, swaps check-in/out typed in the wrong boxes, closes
--- forgotten sign-outs from past days, drops visits for unknown IDs).
+-- Why: turns each sign-in row into a visit. Fixes times like
+-- '2026-11-19 6:02' into '2026-11-19 06:02:00' so they sort correctly
+-- (as text, '10:05' comes before '6:02'), and closes visits from past
+-- days that have no check-out time.
 
-INSERT INTO visits (student_id, check_in_time, check_out_time, auto_closed)
+INSERT INTO visits (visit_id, person_id, check_in_time, check_out_time, auto_closed)
 SELECT
-    fixed_id,
-
-    -- If check-out is earlier than check-in, the two were swapped
-    CASE
-        WHEN t_out <> '' AND t_out < t_in THEN t_out
-        ELSE t_in
+    visit_id,
+    person_id,
+    t_in,
+    -- No check-out was recorded. If the visit was on an earlier day,
+    -- close it at 10 PM (closing time) and mark it auto_closed, so we
+    -- can leave it out of visit-length math.
+    CASE WHEN date(t_in) < date('now', 'localtime')
+         THEN date(t_in) || ' 22:00:00'
     END,
-
-    CASE
-        -- Forgot to sign out on an earlier day: close it at 10 PM
-        -- (closing time) and mark it auto_closed so we can leave it
-        -- out of visit-length math.
-        WHEN t_out = '' AND date(t_in) < date('now', 'localtime')
-            THEN date(t_in) || ' 22:00:00'
-        WHEN t_out = '' THEN NULL           -- still inside today
-        WHEN t_out < t_in THEN t_in         -- swapped
-        ELSE t_out
-    END,
-
-    CASE
-        WHEN t_out = '' AND date(t_in) < date('now', 'localtime') THEN 1
-        ELSE 0
-    END
+    CASE WHEN date(t_in) < date('now', 'localtime') THEN 1 ELSE 0 END
 FROM (
     SELECT
-        substr('000000' || trim(student_id), -6)  AS fixed_id,
-        replace(trim(check_in_time), 'T', ' ')    AS t_in,
-        replace(trim(check_out_time), 'T', ' ')   AS t_out
-    FROM raw_visits
+        CAST(checkin_id AS INTEGER) AS visit_id,
+        trim(id_number)             AS person_id,
+        -- 'YYYY-MM-DD H:MM' -> 'YYYY-MM-DD HH:MM:SS'
+        substr(trim(check_in_time), 1, 11)
+          || substr('0' || substr(trim(check_in_time), 12), -5)
+          || ':00'                  AS t_in
+    FROM raw_checkins
 )
-WHERE fixed_id IN (SELECT student_id FROM students)   -- unknown IDs dropped
+WHERE person_id IN (SELECT person_id FROM people)
   AND datetime(t_in) IS NOT NULL;

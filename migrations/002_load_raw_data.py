@@ -1,19 +1,18 @@
-"""Loads the raw CSV files into raw_ tables, exactly as they are."""
+"""Loads the raw check-in sheet into raw_checkins, exactly as it is."""
 
 import pandas as pd
 
-WHY = ("copies the messy CSVs from raw/ into raw_students, raw_waivers and "
-       "raw_visits without changing anything, so the cleaning happens in SQL "
+WHY = ("copies raw/checkins.csv into raw_checkins without changing "
+       "anything, so the cleaning and splitting into tables happens in SQL "
        "where we can count every step.")
 
 
 def run(conn, project_dir):
-    for name in ("students", "waivers", "visits"):
-        # dtype=str and keep_default_na=False keep every value as the
-        # exact text in the file: "001234" stays "001234", blanks stay "".
-        df = pd.read_csv(
-            project_dir / "raw" / f"{name}.csv",
-            dtype=str,
-            keep_default_na=False,
-        )
-        df.to_sql(f"raw_{name}", conn, index=False, if_exists="replace")
+    # dtype=str and keep_default_na=False keep every value as the exact
+    # text in the file: "6:02" stays "6:02", "Yes" stays "Yes".
+    df = pd.read_csv(
+        project_dir / "raw" / "checkins.csv",
+        dtype=str,
+        keep_default_na=False,
+    )
+    df.to_sql("raw_checkins", conn, index=False, if_exists="replace")

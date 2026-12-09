@@ -1,6 +1,6 @@
 import streamlit as st
 from styles import load_css
-from database import init_db, get_visit_counts, get_visit_history
+from database import init_db, get_visit_counts, get_visit_history, ROLES
 
 st.markdown(load_css(), unsafe_allow_html=True)
 
@@ -15,28 +15,34 @@ st.divider()
 # Page overview
 st.subheader("Attendance Overview")
 
-total_visits, still_inside, auto_closed = get_visit_counts()
+total_visits, still_inside, no_check_out = get_visit_counts()
 
 col1, col2, col3 = st.columns(3)
 
 col1.metric("Total Visits", total_visits)
 col2.metric("Still Inside", still_inside)
-col3.metric("Forgot to Sign Out", auto_closed)
+col3.metric("No Check-Out Recorded", no_check_out)
 
 st.divider()
 
 # Filters
 st.subheader("Filter Records")
 
-col1, col2 = st.columns(2)
+col1, col2, col3 = st.columns(3)
 
 with col1:
+    selected_role = st.selectbox(
+        "Visitor Type",
+        ["All"] + ROLES
+    )
+
+with col2:
     selected_status = st.selectbox(
         "Visit Status",
         ["All", "Still Inside", "Checked Out"]
     )
 
-with col2:
+with col3:
     search = st.text_input(
         "Search",
         placeholder="Search by name or ID"
@@ -44,8 +50,8 @@ with col2:
 
 if total_visits > 0:
 
-    # SELECT ... FROM visits JOIN students WHERE ... ORDER BY check_in_time DESC
-    history = get_visit_history(selected_status, search)
+    # SELECT ... FROM visits JOIN people WHERE ... ORDER BY check_in_time DESC
+    history = get_visit_history(selected_role, selected_status, search)
 
     st.divider()
     st.subheader("Attendance Records")

@@ -2,7 +2,7 @@ import streamlit as st
 import streamlit.components.v1 as components
 from styles import load_css
 from database import (
-    init_db, get_dashboard_stats, get_students_inside, get_top_visitors
+    init_db, get_dashboard_stats, get_people_inside, get_role_breakdown
 )
 
 # Load styling
@@ -67,45 +67,30 @@ col4.metric("Missing Waivers", missing)
 
 st.divider()
 
-# Current attendance (current_occupancy view: visits + students + LEFT JOIN waivers)
+# Current attendance (current_occupancy view: visits + people + LEFT JOIN waivers)
 st.subheader("Currently in the Gym")
 
-students = get_students_inside()
+people = get_people_inside()
 
-if students.empty:
-    st.info("No students are in the gym right now.")
+if people.empty:
+    st.info("No one is in the gym right now.")
 else:
     st.dataframe(
-        students,
+        people,
         width="stretch",
         hide_index=True
     )
 
 st.divider()
 
-# Top gym users (CTE + GROUP BY)
-st.subheader("Top Gym Users")
+# Breakdown by role (CTE + GROUP BY + LEFT JOIN)
+st.subheader("Breakdown by Role")
 
-days = st.selectbox(
-    "Time period",
-    [7, 30, 90],
-    index=1,
-    format_func=lambda d: f"Last {d} days"
+st.dataframe(
+    get_role_breakdown(),
+    width="stretch",
+    hide_index=True
 )
-
-top = get_top_visitors(days)
-
-if top.empty:
-    st.info("No visits in this time period.")
-else:
-    st.dataframe(
-        top,
-        width="stretch",
-        hide_index=True
-    )
-    st.caption(
-        "Avg Minutes leaves out visits where the student forgot to sign out."
-    )
 
 st.divider()
 
@@ -116,11 +101,11 @@ alert_col1, alert_col2 = st.columns(2)
 
 with alert_col1:
     if missing == 0:
-        st.success("Every student has signed their waiver.")
+        st.success("Everyone has signed their waiver.")
     elif missing == 1:
-        st.warning("1 student is missing a waiver.")
+        st.warning("1 person is missing a waiver.")
     else:
-        st.warning(f"{missing} students are missing waivers.")
+        st.warning(f"{missing} people are missing waivers.")
 
 with alert_col2:
     st.info("Visit Waiver Management to review outstanding waivers.")

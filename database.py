@@ -14,6 +14,8 @@ import pandas as pd
 
 from rebuild import DB_PATH, rebuild
 
+ROLES = ["Student", "Faculty", "Guest"]
+
 # Codespaces run on UTC time, so we make Eastern timestamps ourselves
 # instead of trusting SQLite's clock.
 LOCAL_TZ = ZoneInfo("America/New_York")
@@ -40,11 +42,15 @@ def init_db():
 
 
 def normalize_id(raw_id):
-    """'1234' or ' 001234 ' -> '001234'. Returns None if it isn't 1-6 digits."""
+    """' 024817 ' -> '24817'. Returns None if it isn't all digits.
+
+    Leading zeros are dropped so '024817' and '24817' can't become two
+    different people.
+    """
     raw_id = (raw_id or "").strip()
-    if not raw_id.isdigit() or len(raw_id) > 6:
+    if not raw_id.isdigit() or len(raw_id) > 9 or int(raw_id) == 0:
         return None
-    return raw_id.zfill(6)
+    return str(int(raw_id))
 
 
 def _blank_if_missing(series):
@@ -56,70 +62,77 @@ def _format_time(series, fmt):
 
 
 # ---------------------------------------------------------------
-# Student roster page
+# Roster page
 # ---------------------------------------------------------------
 def get_overview():
-    """(total students, currently inside, missing waivers)"""
+    """(total people, currently inside, missing waivers)"""
     with closing(get_connection()) as conn:
         return conn.execute("""
             SELECT
                 COUNT(*),
                 COALESCE(SUM(inside_now), 0),
                 COALESCE(SUM(waiver_status = 'Missing'), 0)
-            FROM student_summary;
+            FROM person_summary;
         """).fetchone()
 
 
-def get_students_table(search=""):
-    """Roster from the student_summary view, filtered by name or ID."""
+def get_people_table(search="", role="All"):
+    """Roster from the person_summary view, filtered by name/ID and role."""
     pattern = f"%{search.strip()}%"
-    with closing(get_connection()) as conn:
-        df = pd.read_sql_query("""
-            SELECT
-                name           AS "Student Name",
-                student_id     AS "Student ID",
-                class_year     AS "Class Year",
-                waiver_status  AS "Waiver Status",
-                CASE WHEN inside_now > 0 THEN 'Inside' ELSE 'Checked Out' END
-                               AS "Attendance",
-                total_visits   AS "Total Visits",
-                last_visit     AS "Last Visit"
-            FROM student_summary
-            WHERE name LIKE ? OR student_id LIKE ?
-            ORDER BY name;
-        """, conn, params=(pattern, pattern))
+    query = """
+        SELECT
+            name           AS "Name",
+            person_id      AS "ID Number",
+            role           AS "Role",
+            waiver_status  AS "Waiver Status",
+            CASE WHEN inside_now > 0 THEN 'Inside' ELSE 'Checked Out' END
+                           AS "Attendance",
+            total_visits   AS "Total Visits",
+            last_visit     AS "Last Visit"
+        FROM person_summary
+        WHERE (name LIKE ? OR person_id LIKE ?)
+    """
+    params = [pattern, pattern]
 
-    df["Class Year"] = _blank_if_missing(df["Class Year"])
+    if role != "All":
+        query += " AND role = ?"
+        params.append(role)
+
+    query += " ORDER BY name;"
+
+    with closing(get_connection()) as conn:
+        df = pd.read_sql_query(query, conn, params=params)
+
     df["Last Visit"] = _format_time(df["Last Visit"], "%b %d, %Y")
     return df
 
 
-def add_student(student_id, name, waiver, class_year=None):
+def add_person(person_id, name, role, waiver):
     """Returns True if added, False if the ID already exists."""
     try:
         with closing(get_connection()) as conn:
             conn.execute(
-                "INSERT INTO students (student_id, name, class_year) VALUES (?, ?, ?);",
-                (student_id, name, class_year)
+                "INSERT INTO people (person_id, name, role) VALUES (?, ?, ?);",
+                (person_id, name, role)
             )
             if waiver:
                 conn.execute(
-                    "INSERT INTO waivers (student_id, signed_date) VALUES (?, ?);",
-                    (student_id, today_local())
+                    "INSERT INTO waivers (person_id, signed_date) VALUES (?, ?);",
+                    (person_id, today_local())
                 )
-            conn.commit()   # student and waiver are saved together
+            conn.commit()   # person and waiver are saved together
         return True
     except sqlite3.IntegrityError:
         return False
 
 
-def get_student(student_id):
-    """One student (with waiver status and visit totals) as a dict, or None."""
+def get_person(person_id):
+    """One person (with waiver status and visit totals) as a dict, or None."""
     with closing(get_connection()) as conn:
         conn.row_factory = sqlite3.Row
         row = conn.execute(
-            "SELECT * FROM student_summary WHERE student_id = ?;",
-            (student_id,)
+            "SELECT * FROM person_summary WHERE person_id = ?;",
+            (person_id,)
         ).fetchone()
     return dict(row) if row else None
 
@@ -127,42 +140,42 @@ def get_student(student_id):
 # ---------------------------------------------------------------
 # Check-in page
 # ---------------------------------------------------------------
-def check_in_student(student_id):
+def check_in_person(person_id):
     """Returns (success, message)."""
-    student = get_student(student_id)
-    if student is None:
-        return False, "No student with that ID. Add them on the roster page first."
-    if student["waiver_status"] == "Missing":
-        return False, f"{student['name']} hasn't signed a waiver yet."
-    if student["inside_now"]:
-        return False, f"{student['name']} is already checked in."
+    person = get_person(person_id)
+    if person is None:
+        return False, "No one with that ID. Add them on the roster page first."
+    if person["waiver_status"] == "Missing":
+        return False, f"{person['name']} hasn't signed a waiver yet."
+    if person["inside_now"]:
+        return False, f"{person['name']} is already checked in."
 
     with closing(get_connection()) as conn:
         conn.execute(
-            "INSERT INTO visits (student_id, check_in_time) VALUES (?, ?);",
-            (student_id, now_local())
+            "INSERT INTO visits (person_id, check_in_time) VALUES (?, ?);",
+            (person_id, now_local())
         )
         conn.commit()
-    return True, f"{student['name']} is checked in."
+    return True, f"{person['name']} is checked in."
 
 
-def check_out_student(student_id):
+def check_out_person(person_id):
     """Returns (success, message)."""
     with closing(get_connection()) as conn:
         cur = conn.execute(
             """
             UPDATE visits
             SET check_out_time = ?
-            WHERE student_id = ? AND check_out_time IS NULL;
+            WHERE person_id = ? AND check_out_time IS NULL;
             """,
-            (now_local(), student_id)
+            (now_local(), person_id)
         )
         conn.commit()
 
     if cur.rowcount == 0:
-        return False, "That student isn't checked in."
-    student = get_student(student_id)
-    return True, f"{student['name']} is checked out."
+        return False, "That person isn't checked in."
+    person = get_person(person_id)
+    return True, f"{person['name']} is checked out."
 
 
 # ---------------------------------------------------------------
@@ -184,19 +197,20 @@ def get_dashboard_stats():
             SELECT
                 COALESCE(SUM(waiver_status = 'Signed'), 0),
                 COALESCE(SUM(waiver_status = 'Missing'), 0)
-            FROM student_summary;
+            FROM person_summary;
         """).fetchone()
 
     return inside, visits_today, completed, missing
 
 
-def get_students_inside():
+def get_people_inside():
     """Who's in the gym now (current_occupancy view: 3 tables, LEFT JOIN)."""
     with closing(get_connection()) as conn:
         df = pd.read_sql_query("""
             SELECT
-                name           AS "Student",
-                student_id     AS "Student ID",
+                name           AS "Name",
+                person_id      AS "ID Number",
+                role           AS "Role",
                 check_in_time  AS "Check-In Time",
                 waiver_status  AS "Waiver"
             FROM current_occupancy
@@ -207,49 +221,45 @@ def get_students_inside():
     return df
 
 
-def get_top_visitors(days=30, limit=5):
-    """Who uses the gym the most (CTE + GROUP BY).
-
-    Average minutes leaves out auto-closed visits, because their
-    check-out time was made up by our cleaning step.
-    """
+def get_role_breakdown():
+    """Visits and waivers for each role (CTE + GROUP BY + LEFT JOIN)."""
     with closing(get_connection()) as conn:
         return pd.read_sql_query("""
-            WITH recent_visits AS (
+            WITH role_people AS (
                 SELECT
-                    student_id,
-                    auto_closed,
-                    (julianday(check_out_time) - julianday(check_in_time)) * 24 * 60
-                        AS minutes
-                FROM visits
-                WHERE check_in_time >= datetime(?, ?)
+                    p.role,
+                    COUNT(*)                              AS people,
+                    SUM(CASE WHEN w.waiver_id IS NOT NULL
+                             THEN 1 ELSE 0 END)           AS signed
+                FROM people p
+                LEFT JOIN waivers w ON w.person_id = p.person_id
+                GROUP BY p.role
             ),
-            per_student AS (
-                SELECT
-                    student_id,
-                    COUNT(*) AS visit_count,
-                    CAST(ROUND(AVG(CASE WHEN auto_closed = 0 THEN minutes END)) AS INTEGER)
-                        AS avg_minutes
-                FROM recent_visits
-                GROUP BY student_id
+            role_visits AS (
+                SELECT p.role, COUNT(v.visit_id) AS visits
+                FROM people p
+                LEFT JOIN visits v ON v.person_id = p.person_id
+                GROUP BY p.role
             )
             SELECT
-                s.name             AS "Student",
-                s.student_id       AS "Student ID",
-                p.visit_count      AS "Visits",
-                p.avg_minutes      AS "Avg Minutes"
-            FROM per_student p
-            JOIN students s ON s.student_id = p.student_id
-            ORDER BY p.visit_count DESC, s.name
-            LIMIT ?;
-        """, conn, params=(now_local(), f"-{int(days)} days", int(limit)))
+                rp.role                                   AS "Role",
+                rp.people                                 AS "People",
+                rv.visits                                 AS "Visits",
+                rp.signed                                 AS "Waivers Signed",
+                rp.people - rp.signed                     AS "Waivers Missing",
+                CAST(ROUND(100.0 * rp.signed / rp.people) AS INTEGER) || '%'
+                                                          AS "% Signed"
+            FROM role_people rp
+            JOIN role_visits rv ON rv.role = rp.role
+            ORDER BY rp.people DESC;
+        """, conn)
 
 
 # ---------------------------------------------------------------
 # Attendance history page
 # ---------------------------------------------------------------
 def get_visit_counts():
-    """(total visits, still inside, auto-closed)"""
+    """(total visits, still inside, no check-out recorded)"""
     with closing(get_connection()) as conn:
         return conn.execute("""
             SELECT
@@ -260,25 +270,32 @@ def get_visit_counts():
         """).fetchone()
 
 
-def get_visit_history(status="All", search=""):
-    """Visit records, newest first. status: All / Still Inside / Checked Out."""
+def get_visit_history(role="All", status="All", search=""):
+    """Visit records, newest first, with optional filters."""
     query = """
         SELECT
-            s.name            AS "Name",
-            s.student_id      AS "ID",
+            p.name            AS "Name",
+            p.person_id       AS "ID Number",
+            p.role            AS "Role",
             v.check_in_time   AS "Check In",
-            v.check_out_time  AS "Check Out",
-            CAST(ROUND((julianday(v.check_out_time)
-                        - julianday(v.check_in_time)) * 24 * 60) AS INTEGER)
-                              AS "Minutes",
-            CASE WHEN v.auto_closed = 1 THEN 'Forgot to sign out' ELSE '' END
+            CASE WHEN v.auto_closed = 0 THEN v.check_out_time END
+                              AS "Check Out",
+            CASE WHEN v.auto_closed = 0 THEN
+                CAST(ROUND((julianday(v.check_out_time)
+                            - julianday(v.check_in_time)) * 24 * 60) AS INTEGER)
+            END               AS "Minutes",
+            CASE WHEN v.auto_closed = 1 THEN 'No check-out recorded' ELSE '' END
                               AS "Note"
         FROM visits v
-        JOIN students s ON s.student_id = v.student_id
-        WHERE (s.name LIKE ? OR s.student_id LIKE ?)
+        JOIN people p ON p.person_id = v.person_id
+        WHERE (p.name LIKE ? OR p.person_id LIKE ?)
     """
     pattern = f"%{search.strip()}%"
     params = [pattern, pattern]
+
+    if role != "All":
+        query += " AND p.role = ?"
+        params.append(role)
 
     if status == "Still Inside":
         query += " AND v.check_out_time IS NULL"
@@ -300,46 +317,50 @@ def get_visit_history(status="All", search=""):
 # Waivers page
 # ---------------------------------------------------------------
 def get_missing_waivers():
-    """Students with NO row in waivers (anti join: LEFT JOIN ... IS NULL)."""
+    """People with NO row in waivers (anti join: LEFT JOIN ... IS NULL)."""
     with closing(get_connection()) as conn:
         return pd.read_sql_query("""
             SELECT
-                s.name        AS "Student Name",
-                s.student_id  AS "Student ID",
-                s.class_year  AS "Class Year"
-            FROM students s
-            LEFT JOIN waivers w ON w.student_id = s.student_id
-            WHERE w.student_id IS NULL
-            ORDER BY s.name;
+                p.name       AS "Name",
+                p.person_id  AS "ID Number",
+                p.role       AS "Role"
+            FROM people p
+            LEFT JOIN waivers w ON w.person_id = p.person_id
+            WHERE w.person_id IS NULL
+            ORDER BY p.name;
         """, conn)
 
 
 def get_waiver_list(search=""):
-    """Every student and their waiver status."""
+    """Everyone and their waiver status."""
     pattern = f"%{search.strip()}%"
     with closing(get_connection()) as conn:
         df = pd.read_sql_query("""
             SELECT
-                name           AS "Student Name",
-                student_id     AS "Student ID",
+                name           AS "Name",
+                person_id      AS "ID Number",
+                role           AS "Role",
                 waiver_status  AS "Waiver Status",
                 signed_date    AS "Signed On"
-            FROM student_summary
-            WHERE name LIKE ? OR student_id LIKE ?
+            FROM person_summary
+            WHERE name LIKE ? OR person_id LIKE ?
             ORDER BY waiver_status DESC, name;
         """, conn, params=(pattern, pattern))
 
     df["Signed On"] = _format_time(df["Signed On"], "%b %d, %Y")
+    # Waivers from the old sign-in sheet have no date
+    df.loc[(df["Waiver Status"] == "Signed") & (df["Signed On"] == "—"),
+           "Signed On"] = "On file (no date on old sheet)"
     return df
 
 
-def sign_waiver(student_id):
+def sign_waiver(person_id):
     """Returns True if saved, False if they already had one."""
     try:
         with closing(get_connection()) as conn:
             conn.execute(
-                "INSERT INTO waivers (student_id, signed_date) VALUES (?, ?);",
-                (student_id, today_local())
+                "INSERT INTO waivers (person_id, signed_date) VALUES (?, ?);",
+                (person_id, today_local())
             )
             conn.commit()
         return True
@@ -347,17 +368,10 @@ def sign_waiver(student_id):
         return False
 
 
-def remove_waiver(student_id):
-    with closing(get_connection()) as conn:
-        conn.execute("DELETE FROM waivers WHERE student_id = ?;", (student_id,))
-        conn.commit()
-
-
 # ---------------------------------------------------------------
-# Data page: show the raw tables for the showcase
+# Dataset page: show the tables for the showcase
 # ---------------------------------------------------------------
-TABLES = ["students", "waivers", "visits",
-          "raw_students", "raw_waivers", "raw_visits"]
+TABLES = ["people", "waivers", "visits", "raw_checkins"]
 
 
 def get_table(table_name):

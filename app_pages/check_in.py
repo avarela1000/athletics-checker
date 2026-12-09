@@ -1,8 +1,8 @@
 import streamlit as st
 from styles import load_css
 from database import (
-    init_db, normalize_id, check_in_student, check_out_student,
-    get_students_inside, get_dashboard_stats
+    init_db, normalize_id, check_in_person, check_out_person,
+    get_people_inside, get_dashboard_stats
 )
 
 st.markdown(load_css(), unsafe_allow_html=True)
@@ -24,13 +24,13 @@ col2.metric("Today's Visits", visits_today)
 st.divider()
 
 # Check in or out by ID
-st.subheader("Scan or Type a Student ID")
+st.subheader("Scan or Type an ID Number")
 
 with st.form("check_in_form", clear_on_submit=True):
 
-    student_id = st.text_input(
-        "Student ID Number",
-        placeholder="Enter student ID"
+    person_id = st.text_input(
+        "ID Number",
+        placeholder="Enter ID number"
     )
 
     in_col, out_col = st.columns(2)
@@ -43,16 +43,16 @@ with st.form("check_in_form", clear_on_submit=True):
 
 if check_in or check_out:
 
-    clean_id = normalize_id(student_id)
+    clean_id = normalize_id(person_id)
 
     if clean_id is None:
-        st.error("Student ID must be numbers only, up to 6 digits.")
+        st.error("ID number must be numbers only.")
 
     else:
         if check_in:
-            ok, message = check_in_student(clean_id)    # INSERT INTO visits
+            ok, message = check_in_person(clean_id)    # INSERT INTO visits
         else:
-            ok, message = check_out_student(clean_id)   # UPDATE visits
+            ok, message = check_out_person(clean_id)   # UPDATE visits
 
         if ok:
             st.success(message)
@@ -64,25 +64,25 @@ st.divider()
 # Quick check-out list
 st.subheader("Currently in the Gym")
 
-people = get_students_inside()
+people = get_people_inside()
 
 if people.empty:
-    st.info("No students are in the gym right now.")
+    st.info("No one is in the gym right now.")
 
 else:
     st.dataframe(people, width="stretch", hide_index=True)
 
     choice = st.selectbox(
-        "Check out a student",
-        people["Student ID"],
-        format_func=lambda sid: (
-            people.loc[people["Student ID"] == sid, "Student"].iloc[0]
-            + f" ({sid})"
+        "Check someone out",
+        people["ID Number"],
+        format_func=lambda pid: (
+            people.loc[people["ID Number"] == pid, "Name"].iloc[0]
+            + f" ({pid})"
         )
     )
 
-    if st.button("Check Out Selected Student", width="stretch"):
-        ok, message = check_out_student(choice)
+    if st.button("Check Out Selected Person", width="stretch"):
+        ok, message = check_out_person(choice)
         if ok:
             st.success(message)
             st.rerun()
