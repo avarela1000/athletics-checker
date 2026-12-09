@@ -1,10 +1,10 @@
 import streamlit as st
 from styles import load_css
-from database import init_db, get_attendance_counts, get_attendance_history
+from database import init_db, get_visit_counts, get_visit_history
 
 st.markdown(load_css(), unsafe_allow_html=True)
 
-# Make sure the tables exist and the sample records are loaded
+# Build project.db if it doesn't exist yet
 init_db()
 
 st.title("Attendance History")
@@ -12,16 +12,16 @@ st.caption("DeVries Gym Management System")
 
 st.divider()
 
-# Page overview (SELECT COUNT / SUM)
+# Page overview
 st.subheader("Attendance Overview")
 
-total_records, check_ins, check_outs = get_attendance_counts()
+total_visits, still_inside, auto_closed = get_visit_counts()
 
 col1, col2, col3 = st.columns(3)
 
-col1.metric("Total Records", total_records)
-col2.metric("Check Ins", check_ins)
-col3.metric("Check Outs", check_outs)
+col1.metric("Total Visits", total_visits)
+col2.metric("Still Inside", still_inside)
+col3.metric("Forgot to Sign Out", auto_closed)
 
 st.divider()
 
@@ -31,32 +31,32 @@ st.subheader("Filter Records")
 col1, col2 = st.columns(2)
 
 with col1:
-    selected_type = st.selectbox(
-        "Visitor Type",
-        ["All", "Student", "Guest"]
+    selected_status = st.selectbox(
+        "Visit Status",
+        ["All", "Still Inside", "Checked Out"]
     )
 
 with col2:
-    selected_action = st.selectbox(
-        "Attendance Action",
-        ["All", "Check In", "Check Out"]
+    search = st.text_input(
+        "Search",
+        placeholder="Search by name or ID"
     )
 
-if total_records > 0:
+if total_visits > 0:
 
-    # SELECT ... WHERE visitor_type = ? AND action = ? ORDER BY time DESC
-    history = get_attendance_history(selected_type, selected_action)
+    # SELECT ... FROM visits JOIN students WHERE ... ORDER BY check_in_time DESC
+    history = get_visit_history(selected_status, search)
 
     st.divider()
     st.subheader("Attendance Records")
 
     st.dataframe(
         history,
-        use_container_width=True,
+        width="stretch",
         hide_index=True
     )
 
-    st.caption(f"Showing {len(history)} records")
+    st.caption(f"Showing {len(history)} of {total_visits} visits")
 
 else:
     st.info("No attendance records available yet.")

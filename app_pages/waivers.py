@@ -1,111 +1,65 @@
-
 import streamlit as st
-import pandas as pd
 from styles import load_css
+from database import (
+    init_db, get_missing_waivers, get_waiver_list, sign_waiver, get_dashboard_stats
+)
 
-# Load website styling
 st.markdown(load_css(), unsafe_allow_html=True)
 
-# Initialize shared student data if needed
-if "students" not in st.session_state:
-    st.session_state.students = {
-        "001234": {
-            "name": "Alex Smith",
-            "waiver": True,
-            "inside": False
-        },
-        "001235": {
-            "name": "Jordan Lee",
-            "waiver": False,
-            "inside": False
-        }
-    }
+# Build project.db if it doesn't exist yet
+init_db()
 
-students = st.session_state.students
-
-# Page heading
 st.title("Waiver Management")
 st.caption("DeVries Gym Management System")
 
 st.divider()
 
-# Calculate waiver totals
-total_students = len(students)
-
-signed = sum(
-    student["waiver"] for student in students.values()
-)
-
-missing = total_students - signed
-
-# Overview cards
-st.subheader("Waiver Overview")
-
-col1, col2, col3 = st.columns(3)
-
-col1.metric("Total Students", total_students)
-col2.metric("Signed Waivers", signed)
-col3.metric("Missing Waivers", missing)
-
-st.divider()
-
-# Search and filters
-st.subheader("Student Waiver Records")
+_, _, completed, missing = get_dashboard_stats()
 
 col1, col2 = st.columns(2)
-
-with col1:
-    search = st.text_input(
-        "Search Students",
-        placeholder="Enter student name or ID"
-    )
-
-with col2:
-    filter_status = st.selectbox(
-        "Waiver Status",
-        ["All", "Signed", "Missing"]
-    )
-
-# Display student records
-for student_id, student in students.items():
-
-    name = student["name"]
-    status = "Signed" if student["waiver"] else "Missing"
-
-    # Search filter
-    if search.lower() not in name.lower() and search not in student_id:
-        continue
-
-    # Status filter
-    if filter_status != "All" and filter_status != status:
-        continue
-
-    st.divider()
-
-    col1, col2, col3 = st.columns([2, 1, 2])
-
-    with col1:
-        st.write("**Student Name**")
-        st.write(name)
-
-    with col2:
-        st.write("**Student ID**")
-        st.write(student_id)
-
-    with col3:
-        st.write("**Waiver Status**")
-
-        new_status = st.selectbox(
-            "Status",
-            ["Signed", "Missing"],
-            index=0 if student["waiver"] else 1,
-            key=f"waiver_{student_id}",
-            label_visibility="collapsed"
-        )
-
-        # Update shared student information
-        student["waiver"] = (new_status == "Signed")
+col1.metric("Signed Waivers", completed)
+col2.metric("Missing Waivers", missing)
 
 st.divider()
 
-st.caption(f"Showing {total_students} registered students.")
+# Anti join: students with no waiver row
+st.subheader("Students Missing a Waiver")
+
+missing_df = get_missing_waivers()
+
+if missing_df.empty:
+    st.success("Every student has signed their waiver.")
+
+else:
+    st.dataframe(missing_df, width="stretch", hide_index=True)
+
+    choice = st.selectbox(
+        "Mark a waiver as signed",
+        missing_df["Student ID"],
+        format_func=lambda sid: (
+            missing_df.loc[missing_df["Student ID"] == sid, "Student Name"].iloc[0]
+            + f" ({sid})"
+        )
+    )
+
+    if st.button("Mark as Signed", width="stretch"):
+        if sign_waiver(choice):     # INSERT INTO waivers
+            st.success("Waiver saved.")
+            st.rerun()
+        else:
+            st.error("That student already has a waiver.")
+
+st.divider()
+
+# Everyone's waiver status
+st.subheader("All Waivers")
+
+search = st.text_input(
+    "Search Students",
+    placeholder="Search by name or ID"
+)
+
+waivers = get_waiver_list(search)
+
+st.dataframe(waivers, width="stretch", hide_index=True)
+st.caption(f"Showing {len(waivers)} students")

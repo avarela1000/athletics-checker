@@ -1,12 +1,13 @@
-
 import streamlit as st
 from styles import load_css
-from database import init_db, get_overview, get_students_table, add_student
+from database import (
+    init_db, get_overview, get_students_table, add_student, normalize_id
+)
 
 # Load website styling
 st.markdown(load_css(), unsafe_allow_html=True)
 
-# Make sure the table exists and the starting students are loaded
+# Build project.db if it doesn't exist yet
 init_db()
 
 # Page heading
@@ -15,10 +16,9 @@ st.caption("DeVries Gym Management System")
 
 st.divider()
 
-# Calculate student information (SELECT COUNT / SUM)
+# Overview cards (student_summary view)
 total_students, inside, missing = get_overview()
 
-# Overview cards
 st.subheader("Student Overview")
 
 col1, col2, col3 = st.columns(3)
@@ -41,7 +41,12 @@ with st.form("add_student_form"):
 
     student_id = st.text_input(
         "Student ID Number",
-        placeholder="Enter student ID"
+        placeholder="Enter student ID (up to 6 digits)"
+    )
+
+    class_year = st.selectbox(
+        "Class Year",
+        ["Not sure", 2027, 2028, 2029, 2030]
     )
 
     waiver_signed = st.checkbox(
@@ -50,26 +55,27 @@ with st.form("add_student_form"):
 
     submitted = st.form_submit_button(
         "Add Student",
-        use_container_width=True
+        width="stretch"
     )
 
     if submitted:
 
-        student_name = student_name.strip()
-        student_id = student_id.strip()
+        student_name = " ".join(student_name.split())
+        clean_id = normalize_id(student_id)
+        year = None if class_year == "Not sure" else class_year
 
-        if not student_name or not student_id:
+        if not student_name or not student_id.strip():
             st.error("Please enter both a name and ID.")
 
-        # INSERT into the database
-        elif not add_student(student_id, student_name, waiver_signed):
-            st.error("This student ID already exists.")
+        elif clean_id is None:
+            st.error("Student ID must be numbers only, up to 6 digits.")
+
+        # INSERT INTO students (and waivers, if checked)
+        elif not add_student(clean_id, student_name, waiver_signed, year):
+            st.error(f"Student ID {clean_id} already exists.")
 
         else:
-            st.success(
-                f"{student_name} has been added!"
-            )
-
+            st.success(f"{student_name} has been added!")
             st.rerun()
 
 st.divider()
@@ -84,7 +90,7 @@ search = st.text_input(
 
 if total_students > 0:
 
-    # SELECT ... WHERE name LIKE ? OR student_id LIKE ?
+    # SELECT ... FROM student_summary WHERE name LIKE ? OR student_id LIKE ?
     filtered_df = get_students_table(search)
 
     # Style student table
@@ -107,7 +113,7 @@ if total_students > 0:
 
     st.dataframe(
         styled_df,
-        use_container_width=True,
+        width="stretch",
         hide_index=True
     )
 

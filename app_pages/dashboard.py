@@ -1,12 +1,14 @@
 import streamlit as st
 import streamlit.components.v1 as components
 from styles import load_css
-from database import init_db, get_dashboard_stats, get_students_inside
+from database import (
+    init_db, get_dashboard_stats, get_students_inside, get_top_visitors
+)
 
 # Load styling
 st.markdown(load_css(), unsafe_allow_html=True)
 
-# Make sure the tables exist
+# Build project.db if it doesn't exist yet
 init_db()
 
 # Header
@@ -51,7 +53,7 @@ with clock_col:
 
 st.divider()
 
-# Dashboard statistics (SELECT COUNT / SUM)
+# Dashboard statistics
 inside, visits_today, completed, missing = get_dashboard_stats()
 
 st.subheader("Overview")
@@ -65,7 +67,7 @@ col4.metric("Missing Waivers", missing)
 
 st.divider()
 
-# Current attendance (students WHERE inside = 1)
+# Current attendance (current_occupancy view: visits + students + LEFT JOIN waivers)
 st.subheader("Currently in the Gym")
 
 students = get_students_inside()
@@ -75,8 +77,34 @@ if students.empty:
 else:
     st.dataframe(
         students,
-        use_container_width=True,
+        width="stretch",
         hide_index=True
+    )
+
+st.divider()
+
+# Top gym users (CTE + GROUP BY)
+st.subheader("Top Gym Users")
+
+days = st.selectbox(
+    "Time period",
+    [7, 30, 90],
+    index=1,
+    format_func=lambda d: f"Last {d} days"
+)
+
+top = get_top_visitors(days)
+
+if top.empty:
+    st.info("No visits in this time period.")
+else:
+    st.dataframe(
+        top,
+        width="stretch",
+        hide_index=True
+    )
+    st.caption(
+        "Avg Minutes leaves out visits where the student forgot to sign out."
     )
 
 st.divider()
