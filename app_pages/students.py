@@ -1,146 +1,107 @@
-
 import streamlit as st
-import pandas as pd
 from styles import load_css
+from database import (
+    init_db, get_overview, get_people_table, add_person, normalize_id, ROLES
+)
 
 # Load website styling
 st.markdown(load_css(), unsafe_allow_html=True)
 
-# Initialize shared student information
-if "students" not in st.session_state:
-    st.session_state.students = {
-        "001234": {
-            "name": "Alex Smith",
-            "waiver": True,
-            "inside": False
-        },
-        "001235": {
-            "name": "Jordan Lee",
-            "waiver": False,
-            "inside": False
-        }
-    }
-
-students = st.session_state.students
+# Build project.db if it doesn't exist yet
+init_db()
 
 # Page heading
-st.title("Student Roster")
+st.title("Gym Roster")
 st.caption("DeVries Gym Management System")
 
 st.divider()
 
-# Calculate student information
-total_students = len(students)
+# Overview cards (person_summary view)
+total_people, inside, missing = get_overview()
 
-inside = sum(
-    student["inside"] for student in students.values()
-)
-
-missing = sum(
-    not student["waiver"] for student in students.values()
-)
-
-# Overview cards
-st.subheader("Student Overview")
+st.subheader("Roster Overview")
 
 col1, col2, col3 = st.columns(3)
 
-col1.metric("Total Students", total_students)
+col1.metric("Total People", total_people)
 col2.metric("Currently Inside", inside)
 col3.metric("Missing Waivers", missing)
 
 st.divider()
 
-# Add new student
-st.subheader("Add New Student")
+# Add new person
+st.subheader("Add New Person")
 
-with st.form("add_student_form"):
+with st.form("add_person_form"):
 
-    student_name = st.text_input(
-        "Student Full Name",
-        placeholder="Enter student's name"
+    person_name = st.text_input(
+        "Full Name",
+        placeholder="Enter their full name"
     )
 
-    student_id = st.text_input(
-        "Student ID Number",
-        placeholder="Enter student ID"
+    person_id = st.text_input(
+        "ID Number",
+        placeholder="Enter their ID number"
+    )
+
+    role = st.selectbox(
+        "Role",
+        ROLES
     )
 
     waiver_signed = st.checkbox(
-        "Student has signed their waiver"
+        "They have signed their waiver"
     )
 
     submitted = st.form_submit_button(
-        "Add Student",
-        use_container_width=True
+        "Add Person",
+        width="stretch"
     )
 
     if submitted:
 
-        student_name = student_name.strip()
-        student_id = student_id.strip()
+        person_name = " ".join(person_name.split())
+        clean_id = normalize_id(person_id)
 
-        if not student_name or not student_id:
+        if not person_name or not person_id.strip():
             st.error("Please enter both a name and ID.")
 
-        elif student_id in students:
-            st.error("This student ID already exists.")
+        elif clean_id is None:
+            st.error("ID number must be numbers only.")
+
+        # INSERT INTO people (and waivers, if checked)
+        elif not add_person(clean_id, person_name, role, waiver_signed):
+            st.error(f"ID {clean_id} already exists.")
 
         else:
-            students[student_id] = {
-                "name": student_name,
-                "waiver": waiver_signed,
-                "inside": False
-            }
-
-            st.success(
-                f"{student_name} has been added!"
-            )
-
+            st.success(f"{person_name} has been added!")
             st.rerun()
 
 st.divider()
 
-# Student directory
-st.subheader("Registered Students")
+# Directory
+st.subheader("Registered People")
 
-search = st.text_input(
-    "Search Students",
-    placeholder="Search by name or ID"
-)
+search_col, role_col = st.columns([3, 1])
 
-# Build student table
-records = []
+with search_col:
+    search = st.text_input(
+        "Search",
+        placeholder="Search by name or ID"
+    )
 
-for student_id, student in students.items():
+with role_col:
+    role_filter = st.selectbox(
+        "Role Filter",
+        ["All"] + ROLES
+    )
 
-    records.append({
-        "Student Name": student["name"],
-        "Student ID": student_id,
-        "Waiver Status": (
-            "Signed" if student["waiver"] else "Missing"
-        ),
-        "Attendance": (
-            "Inside" if student["inside"] else "Checked Out"
-        )
-    })
+if total_people > 0:
 
-df = pd.DataFrame(records)
+    # SELECT ... FROM person_summary WHERE (name LIKE ? OR person_id LIKE ?) AND role = ?
+    filtered_df = get_people_table(search, role_filter)
 
-
-# Search students
-if not df.empty:
-
-    filtered_df = df[
-        df["Student Name"].str.contains(
-            search, case=False, na=False
-        ) |
-        df["Student ID"].str.contains(
-            search, case=False, na=False
-        )
-    ]
-
-    # Style student table
+    # Style table
     styled_df = filtered_df.style.set_properties(
         **{
             "background-color": "#25332F",
@@ -160,13 +121,13 @@ if not df.empty:
 
     st.dataframe(
         styled_df,
-        use_container_width=True,
+        width="stretch",
         hide_index=True
     )
 
     st.caption(
-        f"Showing {len(filtered_df)} of {total_students} students"
+        f"Showing {len(filtered_df)} of {total_people} people"
     )
 
 else:
-    st.info("No students have been registered yet.")
+    st.info("No one has been registered yet.")

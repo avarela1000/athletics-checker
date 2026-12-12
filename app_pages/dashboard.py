@@ -1,11 +1,15 @@
-
 import streamlit as st
-import pandas as pd
 import streamlit.components.v1 as components
 from styles import load_css
+from database import (
+    init_db, get_dashboard_stats, get_people_inside, get_role_breakdown
+)
 
 # Load styling
 st.markdown(load_css(), unsafe_allow_html=True)
+
+# Build project.db if it doesn't exist yet
+init_db()
 
 # Header
 header_col, clock_col = st.columns([3, 1])
@@ -50,50 +54,41 @@ with clock_col:
 st.divider()
 
 # Dashboard statistics
+inside, visits_today, completed, missing = get_dashboard_stats()
+
 st.subheader("Overview")
 
 col1, col2, col3, col4 = st.columns(4)
 
-col1.metric("Currently Checked In", 18)
-col2.metric("Today's Visits", 46)
-col3.metric("Completed Waivers", 186)
-col4.metric("Missing Waivers", 14)
+col1.metric("Currently Checked In", inside)
+col2.metric("Today's Visits", visits_today)
+col3.metric("Completed Waivers", completed)
+col4.metric("Missing Waivers", missing)
 
 st.divider()
 
-# Current attendance
+# Current attendance (current_occupancy view: visits + people + LEFT JOIN waivers)
 st.subheader("Currently in the Gym")
 
-students = pd.DataFrame({
-    "Student": [
-        "Alex Smith",
-        "Jordan Lee",
-        "Sam Brown",
-        "Taylor Wilson"
-    ],
-    "Student ID": [
-        "001234",
-        "001235",
-        "001236",
-        "001237"
-    ],
-    "Check-In Time": [
-        "2:15 PM",
-        "2:24 PM",
-        "2:31 PM",
-        "2:45 PM"
-    ],
-    "Status": [
-        "Inside",
-        "Inside",
-        "Inside",
-        "Inside"
-    ]
-})
+people = get_people_inside()
+
+if people.empty:
+    st.info("No one is in the gym right now.")
+else:
+    st.dataframe(
+        people,
+        width="stretch",
+        hide_index=True
+    )
+
+st.divider()
+
+# Breakdown by role (CTE + GROUP BY + LEFT JOIN)
+st.subheader("Breakdown by Role")
 
 st.dataframe(
-    students,
-    use_container_width=True,
+    get_role_breakdown(),
+    width="stretch",
     hide_index=True
 )
 
@@ -105,7 +100,12 @@ st.subheader("Attention Needed")
 alert_col1, alert_col2 = st.columns(2)
 
 with alert_col1:
-    st.warning("14 students are missing waivers.")
+    if missing == 0:
+        st.success("Everyone has signed their waiver.")
+    elif missing == 1:
+        st.warning("1 person is missing a waiver.")
+    else:
+        st.warning(f"{missing} people are missing waivers.")
 
 with alert_col2:
     st.info("Visit Waiver Management to review outstanding waivers.")

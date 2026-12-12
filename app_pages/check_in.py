@@ -1,212 +1,90 @@
-
 import streamlit as st
-import pandas as pd
-import streamlit.components.v1 as components
-from datetime import datetime
 from styles import load_css
+from database import (
+    init_db, normalize_id, check_in_person, check_out_person,
+    get_people_inside, get_dashboard_stats
+)
 
 st.markdown(load_css(), unsafe_allow_html=True)
 
-st.title("Check In / Out")
+# Build project.db if it doesn't exist yet
+init_db()
+
+st.title("Check In / Check Out")
 st.caption("DeVries Gym Management System")
-
-# Shared student data
-if "students" not in st.session_state:
-    st.session_state.students = {
-        "001234": {
-            "name": "Alex Smith",
-            "waiver": True,
-            "inside": False
-        },
-        "001235": {
-            "name": "Jordan Lee",
-            "waiver": False,
-            "inside": False
-        }
-    }
-
-students = st.session_state.students
-
-if "visitors" not in st.session_state:
-    st.session_state.visitors = []
-
-if "attendance" not in st.session_state:
-    st.session_state.attendance = []
 
 st.divider()
 
-# Access type
-student_tab, guest_tab = st.tabs(["Student Access", "Guest Access"])
+inside, visits_today, _, _ = get_dashboard_stats()
 
-# STUDENT ACCESS
-with student_tab:
+col1, col2 = st.columns(2)
+col1.metric("Currently Inside", inside)
+col2.metric("Today's Visits", visits_today)
 
-    st.subheader("Student Lookup")
-    st.write("Scan a student ID barcode or enter the ID manually.")
+st.divider()
 
-    student_id = st.text_input(
-        "Student ID / Barcode",
-        placeholder="Scan or enter student ID",
-        key="student_lookup"
+# Check in or out by ID
+st.subheader("Scan or Type an ID Number")
+
+with st.form("check_in_form", clear_on_submit=True):
+
+    person_id = st.text_input(
+        "ID Number",
+        placeholder="Enter ID number"
     )
 
-    if student_id:
-        student = students.get(student_id.strip())
+    in_col, out_col = st.columns(2)
 
-        if student:
-            st.divider()
-            st.subheader(student["name"])
+    with in_col:
+        check_in = st.form_submit_button("Check In", width="stretch")
 
-            col1, col2 = st.columns(2)
+    with out_col:
+        check_out = st.form_submit_button("Check Out", width="stretch")
 
-            with col1:
-                st.write("**Student ID:**", student_id)
-                st.write(
-                    "**Attendance:**",
-                    "Currently Inside" if student["inside"] else "Checked Out"
-                )
+if check_in or check_out:
 
-            with col2:
-                if student["waiver"]:
-                    st.success("Waiver Signed")
-                else:
-                    st.error("Missing Waiver")
+    clean_id = normalize_id(person_id)
 
-            st.divider()
+    if clean_id is None:
+        st.error("ID number must be numbers only.")
 
-            col1, col2 = st.columns(2)
-
-            with col1:
-                if st.button("Check In", use_container_width=True):
-                    if not student["waiver"]:
-                        st.error("A signed waiver is required.")
-                    elif student["inside"]:
-                        st.warning("Student is already checked in.")
-                    else:
-                        student["inside"] = True
-
-                        st.session_state.attendance.append({
-                            "Name": student["name"],
-                            "Type": "Student",
-                            "Action": "Check In",
-                            "ID": student_id,
-                            "Time": datetime.now()
-                        })
-
-                        st.success("Student checked in!")
-
-            with col2:
-                if st.button("Check Out", use_container_width=True):
-                    if student["inside"]:
-                        student["inside"] = False
-
-                        st.session_state.attendance.append({
-                            "Name": student["name"],
-                            "Type": "Student",
-                            "Action": "Check Out",
-                            "ID": student_id,
-                            "Time": datetime.now()
-                        })
-
-                        st.success("Student checked out!")
-                    else:
-                        st.warning("Student is not currently checked in.")
-
+    else:
+        if check_in:
+            ok, message = check_in_person(clean_id)    # INSERT INTO visits
         else:
-            st.error("Student not found.")
+            ok, message = check_out_person(clean_id)   # UPDATE visits
 
-# GUEST ACCESS
-with guest_tab:
-
-    st.subheader("Guest Registration")
-    st.write("Register a visitor before allowing facility access.")
-
-    guest_name = st.text_input(
-        "Full Name",
-        placeholder="Enter guest name",
-        key="guest_name"
-    )
-
-    guest_type = st.selectbox(
-        "Guest Type",
-        ["Community Member", "Visitor", "Other"]
-    )
-
-    guest_waiver = st.checkbox(
-        "Guest has completed the required waiver"
-    )
-
-    if st.button("Register Guest", use_container_width=True):
-
-        if not guest_name.strip():
-            st.error("Please enter a guest name.")
-
-        elif not guest_waiver:
-            st.error("A signed waiver is required.")
-
+        if ok:
+            st.success(message)
         else:
-            guest_id = len(st.session_state.visitors) + 1
+            st.error(message)
 
-            st.session_state.visitors.append({
-                "ID": guest_id,
-                "Name": guest_name.strip(),
-                "Type": guest_type,
-                "Inside": False
-            })
+st.divider()
 
-            st.success(f"{guest_name} has been registered!")
+# Quick check-out list
+st.subheader("Currently in the Gym")
 
-    # Registered guests
-    if st.session_state.visitors:
+people = get_people_inside()
 
-        st.divider()
-        st.subheader("Registered Guests")
+if people.empty:
+    st.info("No one is in the gym right now.")
 
-        for guest in st.session_state.visitors:
+else:
+    st.dataframe(people, width="stretch", hide_index=True)
 
-            st.write(f"**{guest['Name']}** — {guest['Type']}")
+    choice = st.selectbox(
+        "Check someone out",
+        people["ID Number"],
+        format_func=lambda pid: (
+            people.loc[people["ID Number"] == pid, "Name"].iloc[0]
+            + f" ({pid})"
+        )
+    )
 
-            col1, col2 = st.columns(2)
-
-            with col1:
-                if st.button(
-                    "Check In",
-                    key=f"guest_in_{guest['ID']}",
-                    use_container_width=True
-                ):
-                    if guest["Inside"]:
-                        st.warning("Guest is already checked in.")
-                    else:
-                        guest["Inside"] = True
-
-                        st.session_state.attendance.append({
-                            "Name": guest["Name"],
-                            "Type": "Guest",
-                            "Action": "Check In",
-                            "ID": guest["ID"],
-                            "Time": datetime.now()
-                        })
-
-                        st.success("Guest checked in!")
-
-            with col2:
-                if st.button(
-                    "Check Out",
-                    key=f"guest_out_{guest['ID']}",
-                    use_container_width=True
-                ):
-                    if guest["Inside"]:
-                        guest["Inside"] = False
-
-                        st.session_state.attendance.append({
-                            "Name": guest["Name"],
-                            "Type": "Guest",
-                            "Action": "Check Out",
-                            "ID": guest["ID"],
-                            "Time": datetime.now()
-                        })
-
-                        st.success("Guest checked out!")
-                    else:
-                        st.warning("Guest is not currently checked in.")
- 
+    if st.button("Check Out Selected Person", width="stretch"):
+        ok, message = check_out_person(choice)
+        if ok:
+            st.success(message)
+            st.rerun()
+        else:
+            st.error(message)
