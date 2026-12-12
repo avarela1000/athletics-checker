@@ -47,13 +47,20 @@ waivers = st.Page(
     icon=":material/description:"
 )
 
+equipment = st.Page(
+    "app_pages/equipment.py",
+    title="Equipment Rentals",
+    icon=":material/inventory_2:"
+)
+
 # Website navigation
 pg = st.navigation([
     dashboard,
     check_in,
     students,
     waivers,
-    history
+    history,
+    equipment
 ])
 
 pg.run()
